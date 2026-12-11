@@ -46,7 +46,14 @@ For the optional exemption, switch to your Study channel on YouTube, open `https
 
 Choose one of these installations per Safari profile.
 
-- **Userscripts extension.** Enable Userscripts in Safari, choose its scripts directory, and copy `userscripts/ScrollBreak.user.js` into it. Grant Userscripts access to YouTube and Instagram in your chosen Safari profile. Open `https://www.youtube.com/account#scrollbreak-setup` and enter your own Worker address and key. Approve access to your Worker if prompted. While signed into your Study channel, choose the option to mark it as Study. Reopen the same setup page to change pairing or register another Study channel.
+**Persistent installation with the App Store Userscripts extension**
+
+1. Open Userscripts and select its scripts directory. Copy `userscripts/ScrollBreak.user.js` there. For updates, replace the file of the same name in that directory.
+2. In Safari → Settings → Profiles, select the profile you use for YouTube and Instagram. Under Extensions, enable **Userscripts**. If you previously loaded ScrollBreak through **Add Temporary Extension**, turn off that temporary copy in the profile. Safari removes temporary extensions after 24 hours or when you quit. With this installation, Safari lists **Userscripts** and its toolbar menu lists **ScrollBreak**.
+3. Open YouTube in that profile and click the Userscripts toolbar button. If prompted, choose **Always Allow on This Website**. Repeat on Instagram. A one-day website permission expires even when Userscripts remains installed.
+4. Open [ScrollBreak setup](https://www.youtube.com/account#scrollbreak-setup) while signed into your Study channel. Pair with your Worker if needed and approve access to its address if prompted. Click **Exempt this signed-in account as Study** and confirm. The panel displays **Study channel saved.**
+5. Quit Safari and reopen the same profile. On YouTube and Instagram, open the Userscripts toolbar menu and confirm ScrollBreak is still listed and enabled. During an active session the countdown should appear on Instagram and on a non-Study YouTube account. Switching to Study on YouTube should hide the countdown and pause YouTube usage.
+
 - **Native Safari web extension.** On macOS 14 or newer with the Apple command-line tools, run `security find-identity -v -p codesigning` to find your own Apple Development or Developer ID Application signing identity. Run `python3 tools/build_mac.py --sign FINGERPRINT`, substituting your identity’s fingerprint. Copy `build/safari/ScrollBreak.app` into Applications, open it once, and enable ScrollBreak under Safari’s extension settings and in each desired profile. Pair and mark Study using the toolbar as in Chrome. Without a signing identity, `python3 tools/build_mac.py` creates an ad hoc build for temporary development use.
 
 ## Android phone
