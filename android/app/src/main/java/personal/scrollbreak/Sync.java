@@ -51,7 +51,7 @@ final class Sync {
         HttpsURLConnection conn=(HttpsURLConnection)new URL(endpoint+"/v3/sync").openConnection();
         try {
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(4500); conn.setReadTimeout(4500);
+            conn.setConnectTimeout(15000); conn.setReadTimeout(25000);
             conn.setUseCaches(false);
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
@@ -59,7 +59,10 @@ final class Sync {
             try (java.io.OutputStream out=conn.getOutputStream()) {
                 out.write(packet.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             }
-            if (conn.getResponseCode()!=200) throw new Exception("Check the pairing key, Worker version and device clock.");
+            int code=conn.getResponseCode();
+            if (code==401) throw new Exception("Worker rejected the saved key.");
+            if (code==400) throw new Exception("Worker rejected the request. Check automatic date and time.");
+            if (code!=200) throw new Exception("Worker returned HTTP "+code+". Check your Worker address and version.");
             byte[] reply=new byte[720];
             try (java.io.DataInputStream in=new java.io.DataInputStream(conn.getInputStream())) {
                 in.readFully(reply);
