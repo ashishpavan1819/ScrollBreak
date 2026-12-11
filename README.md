@@ -16,7 +16,7 @@ Deploy one Worker per person who needs independent limits. Devices paired to the
    npx wrangler@4 login
    ```
 
-2. In your local `wrangler.toml`, choose an unused Worker name in your Cloudflare account. Set `TIME_ZONE` to the IANA time zone for your daily reset, such as `Europe/London`, or keep UTC. All paired devices follow this zone. An active session or break carries across midnight.
+2. In your local `wrangler.toml`, choose an unused Worker name in your Cloudflare account. Set `TIME_ZONE` to the IANA time zone for your daily reset, such as `Europe/London`, or keep UTC. For midnight in India use `Asia/Kolkata`. All paired devices follow this zone. At midnight each service clears its timers and restores four starts. A session active through midnight keeps its remaining time, including if paused afterward. Its reset takes effect after the session finishes and its full one-hour break ends. A break already running at midnight keeps its original deadline. A session paused before midnight is cleared. The next open after a reset uses the first of four fresh 20-minute sessions.
 
 3. Deploy, generate a random pairing key, and enter it at Wrangler’s secret prompt. Save the key in your password manager. Copy the HTTPS `workers.dev` address from the deployment output.
 
