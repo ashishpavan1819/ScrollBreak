@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name ScrollBreak
 // @description Shared YouTube and Instagram sessions
-// @version 1.12
+// @version 1.12.1
 // @match https://*.youtube.com/*
 // @match https://*.instagram.com/*
 // @noframes
@@ -116,6 +116,14 @@ globalThis.ScrollBreakWire = (() => {
     const plain = await crypto.subtle.decrypt(options,await cipher(secret),bytes.slice(12));
     return JSON.parse(new TextDecoder().decode(plain));
   }
+  const timeoutMs=25000;
+  function httpError(status) {
+    if (status===401) return Error('The Worker rejected the key. Use the same 64-character PAIR_KEY configured on this Worker.');
+    if (status===404) return Error('Sync endpoint missing (404). Check the Worker address and deploy ScrollBreak 1.12 or later.');
+    if (status===400) return Error('Worker rejected the request (400). Check automatic date and time on this device.');
+    if (!status) return Error('No response from the Worker. Check connectivity and permission to access its address.');
+    return Error('Worker returned HTTP '+status+'.');
+  }
   async function exchange(endpoint,key,activity,send) {
     const origin = new URL(endpoint);
     if (origin.protocol!=='https:' || !origin.hostname.endsWith('.workers.dev') ||
@@ -127,22 +135,22 @@ globalThis.ScrollBreakWire = (() => {
     const url=endpoint+'/v3/sync';
     const packet=send ? await send(url,request) : await (async () => {
       const r=await fetch(url,{method:'POST',body:request,credentials:'omit',redirect:'error',
-        referrerPolicy:'no-referrer',cache:'no-store',keepalive:true,signal:AbortSignal.timeout(6500)});
-      if (!r.ok) throw Error('Check your sync address, key and Worker version.');
+        referrerPolicy:'no-referrer',cache:'no-store',keepalive:true,signal:AbortSignal.timeout(timeoutMs)});
+      if (!r.ok) throw httpError(r.status);
       return r.text();
     })();
     const response=await open(key,'response',packet);
     if (response.ref!==request.slice(0,16)) throw Error('Sync response mismatch.');
     return response.result;
   }
-  return {cipher,seal,open,exchange};
+  return {cipher,seal,open,exchange,httpError,timeoutMs};
 })();
 
 async function userscriptSync(endpoint,key,activity) {
   return ScrollBreakWire.exchange(endpoint,key,activity,async (url,data) => {
-    const r=await GM.xmlHttpRequest({method:'POST',url,data,anonymous:true,timeout:6500,
+    const r=await GM.xmlHttpRequest({method:'POST',url,data,anonymous:true,timeout:ScrollBreakWire.timeoutMs,
       headers:{'Content-Type':'text/plain'}});
-    if (r.status!==200) throw Error('Check the pairing and Worker version.');
+    if (r.status!==200) throw ScrollBreakWire.httpError(r.status);
     return r.responseText;
   });
 }
@@ -166,8 +174,8 @@ if (setup) {
       await GM.setValue('pairing', {endpoint, key});
       await GM.setValue('key', ''); // Retire the legacy address-less pairing.
       alert('ScrollBreak connected to your shared limits.');
-    } catch {
-      alert('Pairing failed. Check your Worker address and key, then reload to retry.');
+    } catch (err) {
+      alert('Pairing failed. ' + (err.message || 'Check Worker access and try again.'));
       return;
     }
   }

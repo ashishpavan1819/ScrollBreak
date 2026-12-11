@@ -50,6 +50,17 @@ async function handle(message, sender) {
 
 }
 ext.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg.type==='pair') {
+    if (sender.url!==ext.runtime.getURL('settings.html')) return false;
+    (async () => {
+      const saved=msg.key ? {} : await pairingStore.load();
+      const key=msg.key || (saved.endpoint===msg.endpoint && saved.key);
+      await ScrollBreakWire.exchange(msg.endpoint,key,{action:'status',service:'youtube'});
+      await pairingStore.save(msg.endpoint,key);
+      return {paired:true};
+    })().then(reply,err=>reply({error:err.message || 'Pairing failed.'}));
+    return true;
+  }
   if (!sender.tab) return false;
   handle(msg, sender).then(reply, () => reply({error:'Cannot reach shared limits.'}));
   return true;

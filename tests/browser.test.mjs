@@ -152,3 +152,24 @@ test('opening another YouTube video rechecks the limit without a checking overla
   assert.equal(live.messages.filter(m => m.type === 'open').length, 2);
   assert.ok(live.elements.every(el => !el.textContent?.includes('Checking')));
 });
+
+test('only the extension popup can ask the background worker to verify and save pairing', async () => {
+  let listener;
+  const url='chrome-extension://test/settings.html';
+  const calls=[];
+  const box=vm.createContext({
+    chrome:{runtime:{getURL:()=>url,onMessage:{addListener:fn=>{listener=fn;}}}},
+    pairingStore:{save:async()=>calls.push('save')},
+    ScrollBreakWire:{exchange:async()=>calls.push('verify')}
+  });
+  vm.runInContext(read('background.js'),box);
+  const message={type:'pair',endpoint:'https://unit.workers.dev',key:'fixture'};
+  assert.equal(listener(message,{url:'https://www.youtube.com'},()=>{}),false);
+  const response=await new Promise(resolve=>assert.equal(listener(message,{url},resolve),true));
+  assert.equal(response.paired,true);
+  assert.deepEqual(calls,['verify','save']);
+  box.ScrollBreakWire.exchange=async()=>{throw Error('Worker rejected the key');};
+  const rejected=await new Promise(resolve=>listener(message,{url},resolve));
+  assert.match(rejected.error,/rejected/);
+  assert.deepEqual(calls,['verify','save']);
+});

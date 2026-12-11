@@ -25,6 +25,14 @@ globalThis.ScrollBreakWire = (() => {
     const plain = await crypto.subtle.decrypt(options,await cipher(secret),bytes.slice(12));
     return JSON.parse(new TextDecoder().decode(plain));
   }
+  const timeoutMs=25000;
+  function httpError(status) {
+    if (status===401) return Error('The Worker rejected the key. Use the same 64-character PAIR_KEY configured on this Worker.');
+    if (status===404) return Error('Sync endpoint missing (404). Check the Worker address and deploy ScrollBreak 1.12 or later.');
+    if (status===400) return Error('Worker rejected the request (400). Check automatic date and time on this device.');
+    if (!status) return Error('No response from the Worker. Check connectivity and permission to access its address.');
+    return Error('Worker returned HTTP '+status+'.');
+  }
   async function exchange(endpoint,key,activity,send) {
     const origin = new URL(endpoint);
     if (origin.protocol!=='https:' || !origin.hostname.endsWith('.workers.dev') ||
@@ -36,13 +44,13 @@ globalThis.ScrollBreakWire = (() => {
     const url=endpoint+'/v3/sync';
     const packet=send ? await send(url,request) : await (async () => {
       const r=await fetch(url,{method:'POST',body:request,credentials:'omit',redirect:'error',
-        referrerPolicy:'no-referrer',cache:'no-store',keepalive:true,signal:AbortSignal.timeout(6500)});
-      if (!r.ok) throw Error('Check your sync address, key and Worker version.');
+        referrerPolicy:'no-referrer',cache:'no-store',keepalive:true,signal:AbortSignal.timeout(timeoutMs)});
+      if (!r.ok) throw httpError(r.status);
       return r.text();
     })();
     const response=await open(key,'response',packet);
     if (response.ref!==request.slice(0,16)) throw Error('Sync response mismatch.');
     return response.result;
   }
-  return {cipher,seal,open,exchange};
+  return {cipher,seal,open,exchange,httpError,timeoutMs};
 })();

@@ -125,3 +125,17 @@ test('browser exchange omits page data, uses one path and authenticates the resp
     ScrollBreakWire.seal(testKey,'response',{ref:'unrelated',result:{mode:'active'}})));
   assert.equal((await ScrollBreakWire.cipher(testKey)).extractable,false);
 });
+
+test('both browser transports allow a slow Worker and distinguish rejected credentials', async t=>{
+  let timeout;
+  t.mock.method(AbortSignal,'timeout',ms=>{timeout=ms; return new AbortController().signal;});
+  t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:401}));
+  await assert.rejects(ScrollBreakWire.exchange('https://unit.workers.dev',testKey,
+    {action:'status',service:'youtube'}),/Worker rejected the key/);
+  assert.equal(timeout,ScrollBreakWire.timeoutMs);
+  assert.ok(timeout>=20000);
+  const {readFileSync}=await import('node:fs');
+  const userscript=readFileSync(new URL('../userscripts/ScrollBreak.user.js',import.meta.url),'utf8');
+  assert.ok(userscript.includes(readFileSync(new URL('../browser/wire.js',import.meta.url),'utf8')));
+  assert.ok(userscript.includes('timeout:ScrollBreakWire.timeoutMs'));
+});

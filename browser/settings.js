@@ -23,10 +23,10 @@ document.querySelector('form').onsubmit = async event => {
     const url = new URL($('endpoint').value.trim());
     if (url.protocol !== 'https:' || !url.hostname.endsWith('.workers.dev') || url.username || url.password || url.port || url.pathname !== '/' || url.search || url.hash)
       throw Error('Enter your HTTPS workers.dev address.');
-    const saved=await pairingStore.load().catch(()=>({}));
-    const key=$('key').value.trim() || (saved.endpoint===url.origin && saved.key);
-    await ScrollBreakWire.exchange(url.origin,key,{action:'status',service:'youtube'});
-    await pairingStore.save(url.origin,key);
+    $('message').textContent='Checking the Worker and pairing key…';
+    const result=await chrome.runtime.sendMessage({type:'pair',endpoint:url.origin,key:$('key').value.trim()});
+    if (!result?.paired) throw Error(result?.error || 'Reload the extension and retry pairing.');
+    $('message').textContent='Pairing saved. Loading shared limits…';
     $('key').value='';
     await status();
   } catch (err) { $('message').textContent = err.message; }
