@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name ScrollBreak
 // @description Shared YouTube and Instagram sessions
-// @version 1.12.1
+// @version 1.12.2
 // @match https://*.youtube.com/*
 // @match https://*.instagram.com/*
 // @noframes
@@ -161,36 +161,59 @@ function workerOrigin(raw) {
     throw Error('Enter the HTTPS workers.dev address from your own deployment.');
   return url.origin;
 }
-const setup = location.hash === '#scrollbreak-setup' && location.pathname === '/account' && service === 'youtube';
-if (setup) {
-  const saved = await GM.getValue('pairing', null);
-  const address = window.prompt('Enter your ScrollBreak Worker address. Cancel to keep your pairing.', saved?.endpoint || '');
-  if (address !== null) {
+const setupUrl = 'https://www.youtube.com/account#scrollbreak-setup';
+let setupPanel;
+function updateSetup() {
+  const onAccount = service === 'youtube' && location.pathname.replace(/\/$/, '') === '/account';
+  if (!onAccount) { setupPanel?.remove(); setupPanel = null; return; }
+  if (setupPanel?.isConnected) return;
+  setupPanel = document.createElement('aside');
+  setupPanel.style.cssText = 'all:initial!important;position:fixed!important;bottom:16px!important;right:16px!important;z-index:2147483647!important;';
+  const ui = setupPanel.attachShadow({mode:'closed'});
+  ui.innerHTML = `<style>
+    section{box-sizing:border-box;width:min(340px,90vw);padding:16px;border-radius:12px;background:#153b32;color:white;font:15px/1.4 system-ui;box-shadow:0 3px 16px #0005}
+    label,input,button{display:block}input,button{box-sizing:border-box;width:100%;margin:6px 0;padding:8px;font:inherit}p{margin:6px 0}
+    </style><section aria-label="ScrollBreak setup"><strong>ScrollBreak setup</strong>
+    <label>Worker address<input type="url" placeholder="https://…" autocomplete="off"></label>
+    <button class="pair">Enter pairing key and connect</button><p role="status"></p>
+    <button class="study">Exempt this signed-in account as Study</button></section>`;
+  document.documentElement.append(setupPanel);
+  const address=ui.querySelector('input'), pair=ui.querySelector('.pair'), status=ui.querySelector('p');
+  GM.getValue('pairing',null).then(saved=>{
+    if (!address.value && saved?.endpoint) address.value=saved.endpoint;
+  }).catch(()=>{status.textContent='Could not read saved pairing settings.';});
+  pair.onclick=async event=>{
+    if (!event.isTrusted || pair.disabled) return;
     try {
-      const endpoint = workerOrigin(address);
-      const key = window.prompt('Enter the pairing key for ' + endpoint)?.trim();
-      if (!key) return;
+      const endpoint=workerOrigin(address.value);
+      // Keep the secret out of the website DOM and request it only on a user click.
+      const key=window.prompt('ScrollBreak pairing key for '+endpoint)?.trim();
+      if (!key) {status.textContent='Pairing cancelled.';return;}
+      pair.disabled=true;
+      status.textContent='Checking the Worker…';
       await userscriptSync(endpoint,key,{action:'status',service:'youtube'});
-      await GM.setValue('pairing', {endpoint, key});
-      await GM.setValue('key', ''); // Retire the legacy address-less pairing.
-      alert('ScrollBreak connected to your shared limits.');
+      await GM.setValue('pairing',{endpoint,key});
+      await GM.setValue('key','');
+      status.textContent='Connected to your shared limits.';
     } catch (err) {
-      alert('Pairing failed. ' + (err.message || 'Check Worker access and try again.'));
-      return;
-    }
-  }
-  const mark = document.createElement('button');
-  mark.textContent = 'Exempt this signed-in YouTube account as Study';
-  mark.style.cssText = 'position:fixed;bottom:24px;right:16px;z-index:2147483647;padding:12px';
-  document.documentElement.append(mark);
-  mark.onclick = async () => {
-    const id = await viewerDigest(document.querySelectorAll('script:not([src])'));
-    if (id && !confirm('Have you checked the account in YouTube’s avatar menu? Save that signed-in account as Study?')) return;
-    if (id) await GM.setValue('study',id);
-    alert(id ? 'Study channel saved.' : 'Could not identify the signed-in channel.');
+      status.textContent='Pairing failed. '+(err.message || 'Check Worker access and retry.');
+    } finally {pair.disabled=false;}
   };
-  return;
+  ui.querySelector('.study').onclick=async event=>{
+    if (!event.isTrusted) return;
+    const id=await viewerDigest(document.querySelectorAll('script:not([src])'));
+    if (!id) {status.textContent='Could not identify the signed-in channel.';return;}
+    if (confirm('Save the account currently signed into YouTube as Study?')) {
+      await GM.setValue('study',id);
+      status.textContent='Study channel saved.';
+    }
+  };
 }
+updateSetup();
+window.addEventListener('hashchange',updateSetup);
+window.addEventListener('pageshow',updateSetup);
+window.addEventListener('popstate',updateSetup);
+document.addEventListener('yt-navigate-finish',updateSetup);
 const chrome = {
   runtime: {
     onMessage:{addListener(){}},
@@ -298,6 +321,15 @@ const chrome = {
       cover.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;background:#152e2a!important;color:white!important;display:grid!important;place-items:center!important;font:500 20px/1.6 system-ui!important;text-align:center!important;padding:32px!important';
     }
     cover.textContent = message;
+    if (message.startsWith('Pair at ')) {
+      const link=document.createElement('a');
+      link.href=setupUrl;
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+      link.textContent='Open ScrollBreak setup';
+      link.style.cssText='background:white;color:#153b32;padding:10px 18px;border-radius:8px';
+      cover.append(link);
+    }
     if (!cover.isConnected) document.documentElement.append(cover);
     for (const video of document.querySelectorAll('video,audio')) video.pause();
   }

@@ -173,3 +173,28 @@ test('only the extension popup can ask the background worker to verify and save 
   assert.match(rejected.error,/rejected/);
   assert.deepEqual(calls,['verify','save']);
 });
+
+test('Safari account navigation displays setup before asking for a key and saves a verified pairing',async()=>{
+  const file=fs.readFileSync(new URL('../userscripts/ScrollBreak.user.js',import.meta.url),'utf8');
+  const location={pathname:'/'}, events={}, fields={}, writes=[];
+  const panel={attachShadow:()=>({querySelector:k=>fields[k]??={}}),remove(){this.isConnected=false;},style:{}};
+  let prompts=0;
+  const box={service:'youtube',location,document:{
+    createElement:()=>panel,documentElement:{append:p=>{p.isConnected=true;}},
+    addEventListener:(k,f)=>{events[k]=f;}
+  },window:{addEventListener:(k,f)=>{events[k]=f;},prompt:()=>{prompts++;return 'fixture';}},
+    GM:{getValue:async()=>null,setValue:async(k,v)=>writes.push(k)},
+    workerOrigin:x=>x,userscriptSync:async()=>({mode:'ready'})};
+  vm.runInNewContext(file.slice(file.indexOf('const setupUrl ='),file.indexOf('const chrome =')),box);
+  location.pathname='/account/';
+  events['yt-navigate-finish']();
+  assert.equal(panel.isConnected,true);
+  assert.equal(prompts,0);
+  fields.input.value='https://unit.workers.dev';
+  await fields['.pair'].onclick({isTrusted:true});
+  assert.deepEqual(writes,['pairing','key']);
+  assert.match(fields.p.textContent,/Connected/);
+  location.pathname='/shorts/video';
+  events['yt-navigate-finish']();
+  assert.equal(panel.isConnected,false);
+});
