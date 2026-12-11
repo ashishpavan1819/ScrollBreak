@@ -36,7 +36,7 @@ for bundle, ident, executable, kind in [
 ]:
     info = dict(CFBundleIdentifier=ident, CFBundleName="ScrollBreak", CFBundleDisplayName="ScrollBreak",
                 CFBundleExecutable=executable, CFBundlePackageType=kind,
-                CFBundleVersion="8", CFBundleShortVersionString="1.7", LSMinimumSystemVersion="14.0",
+                CFBundleVersion="13", CFBundleShortVersionString="1.12", LSMinimumSystemVersion="14.0",
                 CFBundleInfoDictionaryVersion="6.0")
     if bundle == ext:
         info["NSExtension"] = {"NSExtensionPointIdentifier": "com.apple.Safari.web-extension",

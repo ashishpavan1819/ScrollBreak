@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <queries><package android:name="com.google.android.youtube"/></queries>
-    <application android:label="ScrollBreak" android:allowBackup="false" android:theme="@style/ScrollTheme">
+    <application android:label="ScrollBreak" android:usesCleartextTraffic="false" android:allowBackup="false" android:theme="@style/ScrollTheme">
         <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>

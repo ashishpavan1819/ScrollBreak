@@ -1,3 +1,4 @@
+import '../browser/wire.js';
 import { DurableObject } from 'cloudflare:workers';
 import { usage, SERVICES, calendarFor } from './policy.mjs';
 
@@ -33,21 +34,35 @@ export class Ledger extends DurableObject {
 
 export default {
   async fetch(req, env) {
-    if (!env.PAIR_KEY || req.headers.get('authorization') !== 'Bearer ' + env.PAIR_KEY)
-      return new Response('Pairing key required', {status:401});
-    const [empty, api, action, service, ...extra] = new URL(req.url).pathname.split('/');
-    if (empty || extra.length || !['v1','v2'].includes(api) || !SERVICES.includes(service) ||
-        !((action === 'open' || (api === 'v2' && action === 'pause')) && req.method === 'POST' || action === 'status' && req.method === 'GET'))
-      return new Response('Unknown route', {status:404});
-    let id,seq;
-    if (api==='v2' && action!=='status') {
-      id=req.headers.get('x-scrollbreak-client');
-      const raw=req.headers.get('x-scrollbreak-seq');
-      seq=Number(raw);
-      if (!/^[a-f0-9-]{36}$/i.test(id || '') || !raw || !Number.isSafeInteger(seq) || seq<1)
-        return new Response('Invalid activity identifier',{status:400});
+    const url=new URL(req.url);
+    if (url.protocol!=='https:' || url.pathname!=='/v3/sync' || url.search || req.method!=='POST')
+      return new Response(null,{status:404});
+    const reader=req.body?.getReader();
+    if (!reader) return new Response(null,{status:400});
+    const buffer=new Uint8Array(720);
+    let size=0;
+    while (true) {
+      const {done,value}=await reader.read();
+      if (done) break;
+      if (size+value.length>buffer.length) {
+        await reader.cancel();
+        return new Response(null,{status:413});
+      }
+      buffer.set(value,size);
+      size+=value.length;
     }
-    const ledger = env.LEDGER.get(env.LEDGER.idFromName('personal'));
-    return Response.json(await ledger.update(service, action === 'open', id,seq,action==='pause'), {headers:{'Cache-Control':'no-store'}});
+    const packet=new TextDecoder().decode(buffer.subarray(0,size));
+    let activity;
+    try { activity=await ScrollBreakWire.open(env.PAIR_KEY,'request',packet); }
+    catch { return new Response(null,{status:401}); }
+    const {action,service,client,seq,time}=activity || {};
+    if (!SERVICES.includes(service) || !['open','pause','status'].includes(action) ||
+        !Number.isSafeInteger(time) || Math.abs(Date.now()-time)>120000 ||
+        (action!=='status' && (!/^[a-f0-9-]{36}$/i.test(client || '') || !Number.isSafeInteger(seq) || seq<1)))
+      return new Response(null,{status:400});
+    const ledger=env.LEDGER.get(env.LEDGER.idFromName('personal'));
+    const result=await ledger.update(service,action==='open',client,seq,action==='pause');
+    const reply=await ScrollBreakWire.seal(env.PAIR_KEY,'response',{ref:packet.slice(0,16),result});
+    return new Response(reply,{headers:{'Cache-Control':'no-store','Content-Type':'text/plain'}});
   }
 };

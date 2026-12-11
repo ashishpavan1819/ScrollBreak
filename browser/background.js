@@ -1,3 +1,4 @@
+if (typeof importScripts === 'function') importScripts('wire.js','pairing.js');
 const ext = chrome;
 function serviceOf(raw) {
   try {
@@ -42,13 +43,11 @@ async function handle(message, sender) {
   }
   if (message.type !== 'open' && message.type !== 'pause') return {};
   if (message.type === 'open' && (!tab.active || !(await ext.windows.get(tab.windowId)).focused)) return {idle:true};
-  const {endpoint, key} = await ext.storage.local.get(['endpoint','key']);
-  if (!endpoint || !key) return {error:'Pair ScrollBreak using its toolbar button.'};
-  const response = await fetch(endpoint + '/v2/' + message.type + '/' + service, {
-    method:'POST', headers:{Authorization:'Bearer ' + key,'X-ScrollBreak-Client':message.page,'X-ScrollBreak-Seq':String(message.seq)}, keepalive:true, redirect:'error', signal:AbortSignal.timeout(6500)
-  });
-  if (!response.ok) return {error:response.status === 401 ? 'Check your pairing key.' : 'Sync is unavailable.'};
-  return response.json();
+  if (!/^[a-f0-9-]{36}$/i.test(message.page) || !Number.isSafeInteger(message.seq) || message.seq<1) return {};
+  const {endpoint,key}=await pairingStore.load();
+  if (!key) return {error:'Pair ScrollBreak using its toolbar button.'};
+  return ScrollBreakWire.exchange(endpoint,key,{action:message.type,service,client:message.page,seq:message.seq});
+
 }
 ext.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!sender.tab) return false;

@@ -9,29 +9,35 @@ registerHooks({resolve(id,ctx,next) {
   return next(id,ctx);
 }});
 const {default:worker,Ledger}=await import('../sync/worker.mjs');
+const testKey=Array.from({length:32},(_,i)=>i.toString(16).padStart(2,'0')).join('');
+async function callWorker(env,activity,key=testKey) {
+  const packet=await ScrollBreakWire.seal(key,'request',{...activity,time:Date.now()});
+  const response=await worker.fetch(new Request('https://test.invalid/v3/sync',{method:'POST',body:packet}),env);
+  if (!response.ok) return response;
+  const decoded=await ScrollBreakWire.open(key,'response',await response.text());
+  assert.equal(decoded.ref,packet.slice(0,16));
+  return Response.json(decoded.result);
+}
 test('two simultaneous clients share storage, auth, and separate service counts',async()=>{
   const db=new DatabaseSync(':memory:');
   const sql={exec(q,...args) { const rows=db.prepare(q).all(...args);return {toArray:()=>rows}; }};
   const ledger=new Ledger({storage:{sql}},{});
-  const env={PAIR_KEY:'test-only',LEDGER:{idFromName:s=>s,get:()=>ledger}};
-  const call=(action,s,token='test-only')=>worker.fetch(new Request('https://test.invalid/v1/'+action+'/'+s,
-    {method:action==='open'?'POST':'GET',headers:{authorization:'Bearer '+token}}),env);
-  assert.equal((await call('open','youtube','incorrect')).status,401);
-  assert.equal((await call('open','some-other-site')).status,404);
+  const env={PAIR_KEY:testKey,LEDGER:{idFromName:s=>s,get:()=>ledger}};
+  const call=(action,service,key=testKey)=>callWorker(env,{action,service,client:crypto.randomUUID(),seq:1},key);
+  assert.equal((await call('open','youtube','ff'.repeat(32))).status,401);
+  assert.equal((await call('open','some-other-site')).status,400);
   const both=await Promise.all([call('open','youtube'),call('open','youtube')]);
   const [a,b]=await Promise.all(both.map(r=>r.json()));
-  assert.equal(a.used,1);assert.equal(b.used,1);assert.equal(a.until,b.until);
+  assert.equal(a.used,1);assert.equal(b.used,1);assert.ok(Math.abs(a.until-b.until)<1000);
   assert.equal((await (await call('status','instagram')).json()).used,0);
   assert.equal((await (await call('open','instagram')).json()).used,1);
   const rebooted=new Ledger({storage:{sql}},{});
-  assert.equal(rebooted.update('youtube',false).until,a.until);
+  assert.equal(rebooted.update('youtube',false).used,a.used);
   const client='00000000-0000-4000-8000-000000000001';
-  const signal=(action,seq)=>worker.fetch(new Request('https://test.invalid/v2/'+action+'/instagram',{
-    method:'POST',headers:{authorization:'Bearer test-only','X-ScrollBreak-Client':client,'X-ScrollBreak-Seq':String(seq)}
-  }),env);
+  const signal=(action,seq)=>callWorker(env,{action,seq,client,service:'instagram'});
   assert.equal((await signal('open',0)).status,400);
   await signal('open',1);
-  // The older Instagram client still holds its fixed-duration session.
+  // The first Instagram client still holds an active lease.
   assert.equal((await (await signal('pause',2)).json()).mode,'active');
   db.close();
 });
@@ -44,13 +50,11 @@ test('YouTube resumes the saved balance across devices after ten seconds closed'
     return {toArray: () => rows};
   }};
   const ledger = new Ledger({storage:{sql}}, {});
-  const env = {PAIR_KEY:'test-only', LEDGER:{idFromName:id=>id, get:()=>ledger}};
+  const env = {PAIR_KEY:testKey, LEDGER:{idFromName:id=>id, get:()=>ledger}};
   let now = Date.UTC(2026,11,9,7);
   t.mock.method(Date,'now',()=>now);
   async function signal(action,client,seq) {
-    const response = await worker.fetch(new Request('https://test.invalid/v2/'+action+'/youtube',{
-      method:'POST', headers:{authorization:'Bearer test-only','X-ScrollBreak-Client':client,'X-ScrollBreak-Seq':String(seq)}
-    }),env);
+    const response=await callWorker(env,{action,client,seq,service:'youtube'});
     assert.equal(response.status,200);
     return response.json();
   }
@@ -93,4 +97,31 @@ test('a dated reset clears both timers once and expires at midnight in the confi
   db.prepare("DELETE FROM usage_sessions WHERE service='_reset'").run();
   old.update('instagram',true);
   assert.equal(reset.update('instagram',false).used,1);
+});
+
+test('sync only accepts authenticated, current, fixed-size packets',async()=>{
+  const env={PAIR_KEY:testKey};
+  const packet=await ScrollBreakWire.seal(testKey,'request',{action:'status',service:'youtube',time:0});
+  const send=(path,body)=>worker.fetch(new Request('https://test.invalid'+path,{method:'POST',body}),env);
+  assert.equal(packet.length,720);
+  assert.equal((await send('/v3/sync',packet)).status,400);
+  assert.equal((await send('/v3/sync',packet.slice(0,40)+(packet[40]==='A'?'B':'A')+packet.slice(41))).status,401);
+  assert.equal((await send('/v3/sync','x'.repeat(721))).status,413);
+  assert.equal((await send('/v2/open/youtube',packet)).status,404);
+  await assert.rejects(ScrollBreakWire.open(testKey,'response',packet));
+});
+
+test('browser exchange omits page data, uses one path and authenticates the response', async () => {
+  const endpoint='https://unit.workers.dev';
+  const activity={action:'status',service:'youtube',url:'private-page',handle:'private-account'};
+  const result=await ScrollBreakWire.exchange(endpoint,testKey,activity,async (url,packet)=>{
+    assert.equal(url,endpoint+'/v3/sync');
+    const fields=await ScrollBreakWire.open(testKey,'request',packet);
+    assert.deepEqual(Object.keys(fields).sort(),['action','service','time']);
+    return ScrollBreakWire.seal(testKey,'response',{ref:packet.slice(0,16),result:{mode:'paused'}});
+  });
+  assert.equal(result.mode,'paused');
+  await assert.rejects(ScrollBreakWire.exchange(endpoint,testKey,activity,async ()=>
+    ScrollBreakWire.seal(testKey,'response',{ref:'unrelated',result:{mode:'active'}})));
+  assert.equal((await ScrollBreakWire.cipher(testKey)).extractable,false);
 });

@@ -1,15 +1,13 @@
 const $ = id => document.getElementById(id);
 async function status() {
   $('scores').replaceChildren();
-  const {endpoint, key} = await chrome.storage.local.get(['endpoint','key']);
+  const {endpoint, key} = await pairingStore.load();
   if (!endpoint || !key) return;
   $('endpoint').value = endpoint;
-  $('key').value = key;
+  $('key').placeholder = 'Paired · enter a new key to replace';
   try {
     for (const [id, label] of [['youtube','YouTube'],['instagram','Instagram']]) {
-      const res = await fetch(endpoint + '/v1/status/' + id, {headers:{Authorization:'Bearer ' + key}, redirect:'error', signal:AbortSignal.timeout(6500)});
-      if (!res.ok) throw Error(res.status === 401 ? 'Check your pairing key.' : 'Sync unavailable.');
-      const s = await res.json();
+      const s=await ScrollBreakWire.exchange(endpoint,key,{action:'status',service:id});
       const time = new Date(s.until).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
       const detail = s.mode === 'ready' ? 'Ready' : s.mode === 'paused' ? 'Paused · ' + Math.ceil(s.left/60000) + ' min left' : s.mode === 'active' ? 'Open until ' + time : 'Blocked until ' + time;
       const row = document.createElement('p');
@@ -25,11 +23,15 @@ document.querySelector('form').onsubmit = async event => {
     const url = new URL($('endpoint').value.trim());
     if (url.protocol !== 'https:' || !url.hostname.endsWith('.workers.dev') || url.username || url.password || url.port || url.pathname !== '/' || url.search || url.hash)
       throw Error('Enter your HTTPS workers.dev address.');
-    await chrome.storage.local.set({endpoint:url.origin, key:$('key').value.trim()});
+    const saved=await pairingStore.load().catch(()=>({}));
+    const key=$('key').value.trim() || (saved.endpoint===url.origin && saved.key);
+    await ScrollBreakWire.exchange(url.origin,key,{action:'status',service:'youtube'});
+    await pairingStore.save(url.origin,key);
+    $('key').value='';
     await status();
   } catch (err) { $('message').textContent = err.message; }
 };
-status();
+status().catch(() => { $('message').textContent='Enter your Worker address and 64-character hex pairing key.'; });
 
 $('mark').onclick = async () => {
   try {

@@ -21,7 +21,7 @@ public class Main extends Activity {
         EditText study = findViewById(R.id.study);
         study.setText(p.getString("handle",""));
         address.setText(p.getString("endpoint",""));
-        key.setText(p.getString("key",""));
+        key.setSaveEnabled(false);
         Button launchStudy = findViewById(R.id.launch_study);
         launchStudy.setOnClickListener(v -> {
             String handle = study.getText().toString().trim();
@@ -52,8 +52,8 @@ public class Main extends Activity {
             try {
                 String endpoint = Sync.origin(address.getText().toString());
                 String token = key.getText().toString().trim();
-                if (token.isEmpty()) throw new IllegalArgumentException("Enter the pairing key.");
-                p.edit().putString("endpoint",endpoint).putString("key",token).putString("handle",study.getText().toString().trim()).apply();
+                Sync.save(p,endpoint,token,study.getText().toString().trim());
+                key.setText("");
                 refresh();
             } catch (Exception ex) { (key.getText().toString().trim().isEmpty() ? key : address).setError(ex.getMessage()); }
         });
@@ -61,7 +61,7 @@ public class Main extends Activity {
     @Override protected void onResume() {
         super.onResume();
         showProtection();
-        if (Sync.prefs(this).contains("key")) refresh();
+        if (Sync.prefs(this).contains("endpoint")) refresh();
     }
     private void showProtection() {
         TextView protection=findViewById(R.id.protection);

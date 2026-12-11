@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ScrollBreak",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Personal YouTube and Instagram sessions shared with your phone.",
   "permissions": [
     "storage"

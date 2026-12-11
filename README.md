@@ -26,7 +26,15 @@ Deploy one Worker per person who needs independent limits. Devices paired to the
    npx wrangler@4 secret put PAIR_KEY
    ```
 
-The Worker stores service names, timing, counts, and temporary activity IDs. The browser stores its pairing and a hash of the Study channel locally. The Android app stores its pairing and Study handle in private app preferences. The client sends service activity to the Worker you enter. Treat the pairing key as a secret because it grants access to that Worker’s session balances.
+## Privacy and upgrading to 1.12
+
+All clients POST to the same HTTPS path, `/v3/sync`. Both directions use AES-256-GCM with a fresh nonce, a direction-specific authentication tag context and a padded 720-character envelope. The client binds the response to its request. The Worker accepts requests within two minutes of its clock. Use automatic date and time on each device. A random 32-byte pairing key, entered as 64 hex characters, stays with the paired clients and the Worker. It is never an HTTP header or payload field.
+
+The decrypted request contains the service (YouTube or Instagram), action and timestamp. Activity changes also include a random client ID and sequence number. The Worker needs those fields to deduplicate overlapping activity and return the remaining balance. URLs, titles, Google accounts, Study handles, accessibility text and device serial numbers stay on the device. The browser shows the timer in the page, so the page and its inspector can see that displayed value. The network provider can observe the destination, timing and volume of traffic. Cloudflare receives connection metadata including the client IP. The Worker decrypts the timing data. A person with debugging control over a paired device can inspect the running client.
+
+Chrome and the native Safari extension import a non-exportable Web Crypto key in extension-owned IndexedDB. Android imports the key into Android Keystore. These clients migrate an existing valid saved key when they next sync. The standalone Safari userscript uses the Userscripts manager’s per-script storage and trusts that manager with the key. Keep all devices that share a key under the same person's control. Give independent testers a separate Worker and key.
+
+For an existing installation, deploy to the **same Worker** with its existing Durable Object binding and timezone, then update all paired clients together. Versions through 1.11 use a different protocol and will need the client update to sync. An existing randomly generated 64-hex key works. To replace a weaker or previously exposed key, generate a new one using the command above, set `PAIR_KEY` using Wrangler, and pair each client again. On first upgrade from the personal Safari userscript, open `https://www.youtube.com/account#scrollbreak-setup` and enter your Worker address and key.
 
 ## Chrome
 
