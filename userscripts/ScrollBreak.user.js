@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name ScrollBreak
 // @description Shared YouTube and Instagram sessions
-// @version 1.12.2
+// @version 1.12.3
 // @match https://*.youtube.com/*
 // @match https://*.instagram.com/*
 // @noframes
@@ -148,10 +148,17 @@ globalThis.ScrollBreakWire = (() => {
 
 async function userscriptSync(endpoint,key,activity) {
   return ScrollBreakWire.exchange(endpoint,key,activity,async (url,data) => {
-    const r=await GM.xmlHttpRequest({method:'POST',url,data,anonymous:true,timeout:ScrollBreakWire.timeoutMs,
-      headers:{'Content-Type':'text/plain'}});
-    if (r.status!==200) throw ScrollBreakWire.httpError(r.status);
-    return r.responseText;
+    const request=()=>GM.xmlHttpRequest({method:'POST',url,data,anonymous:true,responseType:'text',
+      timeout:ScrollBreakWire.timeoutMs,headers:{'Content-Type':'text/plain'}});
+    let response;
+    for (let attempt=0;attempt<2;attempt++) {
+      try { response=await request(); } catch { response=null; }
+      if (response?.status || attempt===1 || activity.action!=='status') break;
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+    if (!response?.status) throw Error('Safari received no HTTP response. Check Userscripts access to the Worker website in Safari, then retry.');
+    if (response.status!==200) throw ScrollBreakWire.httpError(response.status);
+    return response.responseText;
   });
 }
 function workerOrigin(raw) {
@@ -171,17 +178,41 @@ function updateSetup() {
   setupPanel.style.cssText = 'all:initial!important;position:fixed!important;bottom:16px!important;right:16px!important;z-index:2147483647!important;';
   const ui = setupPanel.attachShadow({mode:'closed'});
   ui.innerHTML = `<style>
-    section{box-sizing:border-box;width:min(340px,90vw);padding:16px;border-radius:12px;background:#153b32;color:white;font:15px/1.4 system-ui;box-shadow:0 3px 16px #0005}
+    [hidden]{display:none!important}section{box-sizing:border-box;width:min(340px,90vw);padding:16px;border-radius:12px;background:#153b32;color:white;font:15px/1.4 system-ui;box-shadow:0 3px 16px #0005}
     label,input,button{display:block}input,button{box-sizing:border-box;width:100%;margin:6px 0;padding:8px;font:inherit}p{margin:6px 0}
     </style><section aria-label="ScrollBreak setup"><strong>ScrollBreak setup</strong>
     <label>Worker address<input type="url" placeholder="https://…" autocomplete="off"></label>
-    <button class="pair">Enter pairing key and connect</button><p role="status"></p>
+    <button class="check" hidden>Check saved connection</button><button class="pair">Enter pairing key and connect</button><p role="status"></p>
     <button class="study">Exempt this signed-in account as Study</button></section>`;
   document.documentElement.append(setupPanel);
   const address=ui.querySelector('input'), pair=ui.querySelector('.pair'), status=ui.querySelector('p');
+  const check=ui.querySelector('.check');
+  let savedPairing;
+  function showSaved(saved) {
+    if (!saved?.endpoint || !saved.key) return;
+    savedPairing=saved;
+    if (!address.value) address.value=saved.endpoint;
+    check.hidden=false;
+    pair.textContent='Change pairing key or Worker';
+  }
   GM.getValue('pairing',null).then(saved=>{
-    if (!address.value && saved?.endpoint) address.value=saved.endpoint;
+    showSaved(saved);
+    if (savedPairing && !pair.disabled) status.textContent='Pairing saved on this Safari profile.';
   }).catch(()=>{status.textContent='Could not read saved pairing settings.';});
+  check.onclick=async event=>{
+    if (!event.isTrusted || !savedPairing || pair.disabled) return;
+    if (address.value.trim().replace(/\/$/,'')!==savedPairing.endpoint) {
+      status.textContent='Use Change pairing key or Worker to pair another address.';
+      return;
+    }
+    check.disabled=pair.disabled=true;
+    status.textContent='Checking saved connection…';
+    try {
+      await userscriptSync(savedPairing.endpoint,savedPairing.key,{action:'status',service:'youtube'});
+      status.textContent='Connected to your shared limits.';
+    } catch (err) {status.textContent='Pairing is still saved. '+err.message;}
+    finally {check.disabled=pair.disabled=false;}
+  };
   pair.onclick=async event=>{
     if (!event.isTrusted || pair.disabled) return;
     try {
@@ -193,6 +224,7 @@ function updateSetup() {
       status.textContent='Checking the Worker…';
       await userscriptSync(endpoint,key,{action:'status',service:'youtube'});
       await GM.setValue('pairing',{endpoint,key});
+      showSaved({endpoint,key});
       await GM.setValue('key','');
       status.textContent='Connected to your shared limits.';
     } catch (err) {

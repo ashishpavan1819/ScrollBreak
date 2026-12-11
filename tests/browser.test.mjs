@@ -194,6 +194,14 @@ test('Safari account navigation displays setup before asking for a key and saves
   await fields['.pair'].onclick({isTrusted:true});
   assert.deepEqual(writes,['pairing','key']);
   assert.match(fields.p.textContent,/Connected/);
+  box.userscriptSync=async()=>{throw Error('No response');};
+  await fields['.check'].onclick({isTrusted:true});
+  assert.match(fields.p.textContent,/still saved/);
+  assert.deepEqual(writes,['pairing','key']);
+  assert.equal(prompts,1);
+  box.userscriptSync=async()=>({mode:'ready'});
+  await fields['.check'].onclick({isTrusted:true});
+  assert.match(fields.p.textContent,/Connected/);
   location.pathname='/shorts/video';
   events['yt-navigate-finish']();
   assert.equal(panel.isConnected,false);
