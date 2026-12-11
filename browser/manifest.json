@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "ScrollBreak",
+  "version": "1.11.0",
+  "description": "Personal YouTube and Instagram sessions shared with your phone.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.workers.dev/*",
+    "*://*.youtube.com/*",
+    "*://youtu.be/*",
+    "*://*.instagram.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "settings.html",
+    "default_title": "ScrollBreak"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://youtu.be/*",
+        "*://*.instagram.com/*"
+      ],
+      "js": [
+        "identity.js",
+        "actors.js",
+        "curtain.js",
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

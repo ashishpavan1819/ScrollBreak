@@ -1,0 +1,37 @@
+# Local deployment and authentication
+sync/wrangler.toml
+.wrangler/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+.scrollbreak-local/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+key.properties
+keystore.properties
+local.properties
+
+# Generated builds, signing output and editor state
+.DS_Store
+.gradle/
+.idea/
+.vscode/
+node_modules/
+build/
+dist/
+__pycache__/
+*.app/
+*.apk
+*.aab
+*.idsig
+*.zip
+*.log
+*.db
+*.sqlite*

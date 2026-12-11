@@ -1,0 +1,36 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fitsSystemWindows="true" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp" android:focusableInTouchMode="true">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ScrollBreak" android:textSize="34sp" android:textColor="#193B32" android:textStyle="bold"/>
+        <LinearLayout style="@style/Card">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Shared sessions" android:textSize="22sp" android:textColor="#193B32" android:textStyle="bold"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="4 sessions per app · 20 minutes each · 1 hour between sessions" android:textSize="15sp" android:textColor="#193B32" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="YouTube" android:textSize="18sp" android:textColor="#193B32" android:textStyle="bold" android:layout_marginTop="14dp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Waiting for sync" android:textSize="16sp" android:textColor="#193B32" android:id="@+id/youtube"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Instagram" android:textSize="18sp" android:textColor="#193B32" android:textStyle="bold" android:layout_marginTop="14dp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Waiting for sync" android:textSize="16sp" android:textColor="#193B32" android:id="@+id/instagram"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="14sp" android:textColor="#193B32" android:id="@+id/status" android:accessibilityLiveRegion="polite"/>
+        <Button android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/Action" android:id="@+id/refresh" android:text="Refresh limits"/>
+        </LinearLayout>
+        <LinearLayout style="@style/Card">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Study channel" android:textSize="22sp" android:textColor="#193B32" android:textStyle="bold"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="YouTube handle" android:textSize="14sp" android:textColor="#193B32" android:labelFor="@+id/study" android:layout_marginTop="8dp"/>
+        <EditText android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@id/study" android:singleLine="true" android:inputType="text" android:minHeight="48dp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Open YouTube and switch to the signed-in account with this handle." android:textSize="15sp" android:textColor="#193B32" />
+        <Button android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/Action" android:id="@+id/launch_study" android:text="Switch to Study account"/>
+        </LinearLayout>
+        <LinearLayout style="@style/Card">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pairing" android:textSize="22sp" android:textColor="#193B32" android:textStyle="bold"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sync address" android:textSize="14sp" android:textColor="#193B32" android:labelFor="@+id/address" android:layout_marginTop="8dp"/>
+        <EditText android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@id/address" android:singleLine="true" android:inputType="textUri" android:minHeight="48dp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pairing key" android:textSize="14sp" android:textColor="#193B32" android:labelFor="@+id/key" android:layout_marginTop="8dp"/>
+        <EditText android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@id/key" android:singleLine="true" android:inputType="textPassword" android:minHeight="48dp"/>
+        <Button android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/Action" android:id="@+id/save" android:text="Save pairing"/>
+        </LinearLayout>
+        <LinearLayout style="@style/Card">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Phone protection" android:textSize="22sp" android:textColor="#193B32" android:textStyle="bold"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Accessibility checks the foreground app and Chrome address bar. ScrollBreak sends the service name to sync." android:textSize="15sp" android:textColor="#193B32" />
+        <TextView android:id="@+id/protection" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#193B32" android:textSize="16sp"/>
+        <Button android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/Action" android:id="@+id/access" android:text="Open accessibility settings"/>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

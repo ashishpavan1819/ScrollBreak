@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'personal.scrollbreak'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'personal.scrollbreak'
+        minSdk 28
+        targetSdk 35
+        versionCode 12
+        versionName '1.11'
+    }
+}
