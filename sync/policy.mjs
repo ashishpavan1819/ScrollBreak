@@ -64,10 +64,20 @@ export function usage(previous, legacy, now, action, client, seq, calendar = utc
     // Version 1.7 already charged every client through state.at.
     for (const c of Object.values(state.clients)) c.seen=Math.max(c.seen,state.at);
   }
-  if (state.day !== day) { state.day=day; state.used=0; }
   // Pre-1.7 apps have no activity signals and keep their wall-clock deadline.
   const legacyUntil=Math.max(state.clients.legacy?.until || 0,state.clients.migration?.until || 0);
   if (legacyUntil>state.at) confirm(state,state.at,Math.min(now,legacyUntil));
+  const newDay = state.day !== day;
+  if (newDay) {
+    // Look at the first midnight after the previous signal, even if the next
+    // request arrives much later. An explicit pause has already ended its lease.
+    const lastDay = calendar(state.at);
+    const boundary = lastDay.day === day ? state.at : lastDay.midnight;
+    const crossedActive = state.left > 0 && Object.values(state.clients).some(c => c.until > boundary);
+    state.day = day;
+    if (!crossedActive && !state.resetPending) state.left = 0;
+    state.resetPending = true;
+  }
   state.at=now;
   state.confirmed=state.confirmed.filter(([,end])=>end>=now-LEASE_MS);
 
@@ -78,11 +88,18 @@ export function usage(previous, legacy, now, action, client, seq, calendar = utc
   if (fresh && client!=='legacy' && last && seq===last.seq+1 && last.until>=now && last.until>0) {
     confirm(state,last.seen,now);
   }
+  if (state.resetPending && !state.left && (!state.finished || now >= state.finished + REST)) {
+    state.used = 0;
+    state.finished = 0;
+    state.confirmed = [];
+    delete state.resetPending;
+  }
   for (const [id,c] of Object.entries(state.clients)) {
     if (!state.left) c.until=0;
     if (now-c.seen>DAY && c.until<=now) delete state.clients[id];
   }
-  const blockedUntil=Math.max(state.finished ? state.finished+REST : 0, state.used>=LIMIT ? midnight : 0);
+  const dailyLimit = state.used >= LIMIT && !state.resetPending;
+  const blockedUntil=Math.max(state.finished ? state.finished+REST : 0, dailyLimit ? midnight : 0);
   if (fresh) {
     const current={seq,until:0,seen:now};
     state.clients[client]=current;
@@ -98,7 +115,8 @@ export function usage(previous, legacy, now, action, client, seq, calendar = utc
   }
   const active=state.left>0 && Object.values(state.clients).some(c=>c.until>now);
   const mode=state.left ? (active ? 'active':'paused') :
-    now<blockedUntil ? (state.used>=LIMIT ? 'daily-limit':'cooldown') : 'ready';
+    now<blockedUntil ? (dailyLimit ? 'daily-limit':'cooldown') : 'ready';
+  const until = active ? now+state.left : now<blockedUntil && !state.left ? blockedUntil : 0;
   return {state,result:{mode,used:state.used,remaining:LIMIT-state.used,left:state.left,
-    until:active ? now+state.left : now<blockedUntil && !state.left ? blockedUntil : 0, now}};
+    until, now}};
 }

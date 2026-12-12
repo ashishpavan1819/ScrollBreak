@@ -75,6 +75,41 @@ test('YouTube resumes the saved balance across devices after ten seconds closed'
   assert.equal((await signal('open',crypto.randomUUID(),1)).left,paused.left);
 });
 
+test('IST midnight preserves an active session and an existing break until their own resets', t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const sql = {exec(query, ...args) {
+    const rows = db.prepare(query).all(...args);
+    return {toArray: () => rows};
+  }};
+  const ledger = new Ledger({storage: {sql}}, {TIME_ZONE: 'Asia/Kolkata'});
+  const midnight = Date.parse('2026-12-12T00:00:00+05:30');
+  const minute = 60_000;
+  let now = midnight - 30 * minute;
+  t.mock.method(Date, 'now', () => now);
+  ledger.update('instagram', true); // A 20-minute session, then a one-hour break.
+  now = midnight - 1000;
+  const session = ledger.update('youtube', true, 'mac', 1);
+  const rest = ledger.update('instagram', false);
+  assert.equal(rest.until, midnight + 50 * minute);
+  now = midnight - 1;
+  assert.equal(ledger.update('instagram', false).used, 1);
+  now = midnight;
+  const continued = ledger.update('youtube', true, 'mac', 2);
+  assert.equal(continued.remaining, 3);
+  assert.equal(continued.left, 20 * minute - 1000);
+  assert.equal(continued.mode, 'active');
+  assert.equal(continued.until, session.until);
+  const cooldown = ledger.update('instagram', false);
+  assert.equal(cooldown.remaining, 3);
+  assert.equal(cooldown.mode, 'cooldown');
+  assert.equal(cooldown.until, rest.until);
+  now = rest.until;
+  const fresh = ledger.update('instagram', true, 'phone', 1);
+  assert.equal(fresh.used, 1);
+  assert.equal(fresh.left, 20 * minute);
+});
+
 test('a dated reset clears both timers once and expires at midnight in the configured zone', t=>{
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());

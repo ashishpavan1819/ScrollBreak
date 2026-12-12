@@ -33,10 +33,10 @@ test('4 sessions total, and status never consumes a session', () => {
   assert.equal(new Date(blocked.result.until).toISOString(),'2026-12-10T00:00:00.000Z');
   assert.equal(decide(state,blocked.result.until,false).result.remaining,4);
 });
-test('midnight resets starts but preserves an ongoing window and full cooldown', () => {
+test('the daily reset waits for a carried session and its full cooldown', () => {
   const late=Date.parse('2026-12-09T23:55:00Z');
   const state=decide(null,late,true).state;
-  assert.equal(decide(state,late+WINDOW/2,true).result.used,0);
+  assert.equal(decide(state,late+WINDOW/2,true).result.used,1);
   assert.equal(decide(state,late+WINDOW,true).result.mode,'cooldown');
   assert.equal(decide(state,late+WINDOW+REST,true).result.used,1);
 });
@@ -76,7 +76,32 @@ test('pause arriving before its open and paused sessions crossing midnight',()=>
   usage(state,null,late,'open','mac',3);
   usage(state,null,late+1000,'pause','mac',4);
   const resumed=usage(state,null,late+10000,'open','phone',1).result;
-  assert.equal(resumed.used,0); assert.equal(resumed.left,WINDOW-1000);
+  assert.equal(resumed.used,1); assert.equal(resumed.left,WINDOW);
+});
+
+test('fourth session carried through midnight can pause, resume and reset exactly at the end of its break', () => {
+  const midnight = Date.parse('2026-12-10T00:00Z');
+  const opened = midnight - 2000;
+  const legacy = {day: Math.floor(opened / 86400000), used: 4, end: opened + 5000};
+  const {state} = usage(null, legacy, opened, 'open', 'mac', 1);
+  const paused = usage(state, null, midnight, 'pause', 'mac', 2).result;
+  assert.equal(paused.left, 3000);
+  assert.equal(paused.used, 4);
+  const resume = midnight + 60_000;
+  assert.equal(usage(state, null, resume, 'open', 'phone', 1).result.left, 3000);
+  const finished = resume + 3000;
+  const rest = usage(state, null, finished, 'open', 'phone', 2).result;
+  assert.equal(rest.mode, 'cooldown');
+  assert.equal(rest.until, finished + REST);
+  assert.equal(usage(state, null, rest.until - 1, 'open', 'mac', 3).result.used, 4);
+  const ready = usage(state, null, rest.until, 'status').result;
+  assert.equal(ready.remaining, 4);
+  assert.equal(ready.left, 0);
+  assert.equal(ready.until, 0);
+  assert.equal(usage(state, null, rest.until, 'open', 'mac', 3).result.mode, 'ready');
+  const first = usage(state, null, rest.until, 'open', 'mac', 4).result;
+  assert.equal(first.used, 1);
+  assert.equal(first.left, WINDOW);
 });
 
 test('closing Instagram repeatedly and reopening after ten seconds never charges the closed gap',()=>{
