@@ -209,10 +209,6 @@ public class Guard extends AccessibilityService {
         timer.start();
     }
 
-    private static final class Lease {
-        final long until; final boolean allowed; final String label;
-        Lease(long until, boolean allowed, String label) { this.until=until; this.allowed=allowed; this.label=label; }
-    }
     @Override protected void onServiceConnected() { connected=true; schedule(); }
     private void schedule() {
         if (!inspecting) { inspecting=true; main.postDelayed(inspect,160); }
@@ -481,12 +477,14 @@ public class Guard extends AccessibilityService {
         if(curtain!=null && (!blockingService.equals(target) || !blockingPackage.equals(pkg))) cancelCurtain();
         if(curtain!=null) return;
         Lease lease=cache.get(target);
-        if(lease!=null && now<lease.until && (!lease.allowed || now<renewAt)) {
-            if(!lease.allowed) block(root,pkg,lease.label);
-            else { showTimer(lease.until); main.postDelayed(wake,Math.max(1,Math.min(lease.until,renewAt)-now)); }
-            return;
+        if (lease!=null && now<lease.until) {
+            if (!lease.allowed) { block(root,pkg,lease.label); return; }
+            showTimer(lease.until);
+            main.postDelayed(wake,lease.nextCheckDelay(now,renewAt));
+            if (now<renewAt) return;
+        } else {
+            hideTimer();
         }
-        if (lease==null || !lease.allowed || now>=lease.until) hideTimer();
         if(pending) return;
         pending=true;
         final String service=target;
@@ -500,12 +498,17 @@ public class Guard extends AccessibilityService {
                 boolean active="active".equals(r.getString("mode"));
                 next=new Lease(start+Math.max(0,r.getLong("until")-r.getLong("now")),active,
                     "daily-limit".equals(r.getString("mode"))?"All four sessions used today.":"Your 20-minute session is over.");
-            } catch(Exception e) { next=new Lease(SystemClock.elapsedRealtime()+5000,false,"Check your sync connection"); }
+            } catch(Exception e) {
+                long failedAt=SystemClock.elapsedRealtime();
+                // A failed heartbeat does not revoke time already granted by the Worker.
+                next=lease!=null && lease.allowed && failedAt<lease.until ? lease :
+                    new Lease(failedAt+5000,false,"Check your sync connection");
+            }
             final Lease result=next;
             main.post(() -> { if(!destroyed) { pending=false;
                 if (seq==sequence) {
                     cache.put(service,result);
-                    renewAt=start+5000;
+                    renewAt=result==lease ? SystemClock.elapsedRealtime()+5000 : start+5000;
                 }
                 schedule(); } });
         });
