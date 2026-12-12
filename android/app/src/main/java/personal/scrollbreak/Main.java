@@ -68,11 +68,11 @@ public class Main extends Activity {
         protection.setText(Guard.connected ? "Phone timer service connected" :
             "Phone timer service off. Open accessibility settings and enable ScrollBreak.");
     }
-    private String summary(String service) throws Exception {
-        org.json.JSONObject data = Sync.request(this,service,"status",null,0);
+    private String summary(org.json.JSONObject data) throws Exception {
         String mode = data.getString("mode");
         String state;
         switch (mode) {
+            case "stopped": state = "Timer stopped"; break;
             case "paused": state = "Paused · " + ((data.getLong("left")+59999)/60000) + " min left"; break;
             case "ready": state = "Ready to start"; break;
             case "active": state = "Session ends"; break;
@@ -85,22 +85,35 @@ public class Main extends Activity {
         }
         return data.getInt("used") + " of 4 used · " + state;
     }
-    private void refresh() {
-        showProtection();
-        status.setText("Checking shared limits…");
+    private void loadService(String service, String action, int labelId, int buttonId) {
+        Button button = findViewById(buttonId);
+        button.setEnabled(false);
         io.execute(() -> {
             try {
-                String youtube = summary("youtube");
-                String instagram = summary("instagram");
+                org.json.JSONObject result = Sync.request(this,service,action,null,0);
+                String label = summary(result);
+                boolean stopped = "stopped".equals(result.getString("mode"));
                 runOnUiThread(() -> {
-                    ((TextView)findViewById(R.id.youtube)).setText(youtube);
-                    ((TextView)findViewById(R.id.instagram)).setText(instagram);
-                    status.setText("Up to date");
+                    ((TextView)findViewById(labelId)).setText(label);
+                    button.setText(stopped ? "Start timer" : "Stop timer");
+                    button.setEnabled(true);
+                    button.setOnClickListener(v -> loadService(service,stopped ? "start" : "stop",labelId,buttonId));
                 });
             } catch(Exception e) {
-                runOnUiThread(() -> status.setText("Timer sync unavailable. " + e.getMessage()));
+                runOnUiThread(() -> {
+                    ((TextView)findViewById(labelId)).setText("Sync unavailable. " + e.getMessage());
+                    button.setText("Retry");
+                    button.setEnabled(true);
+                    button.setOnClickListener(v -> loadService(service,"status",labelId,buttonId));
+                });
             }
         });
+    }
+    private void refresh() {
+        showProtection();
+        status.setText("");
+        loadService("youtube","status",R.id.youtube,R.id.youtube_timer);
+        loadService("instagram","status",R.id.instagram,R.id.instagram_timer);
     }
     @Override public void onDestroy() { io.shutdownNow(); super.onDestroy(); }
 }

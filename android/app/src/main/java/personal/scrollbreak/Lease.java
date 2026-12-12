@@ -5,8 +5,14 @@ final class Lease {
     final long until;
     final boolean allowed;
     final String label;
+    final boolean stopped;
 
     Lease(long until, boolean allowed, String label) {
+        this(until,allowed,label,false);
+    }
+
+    Lease(long until, boolean allowed, String label, boolean stopped) {
+        this.stopped=stopped;
         this.until=until;
         this.allowed=allowed;
         this.label=label;

@@ -9,9 +9,25 @@ async function status() {
     for (const [id, label] of [['youtube','YouTube'],['instagram','Instagram']]) {
       const s=await ScrollBreakWire.exchange(endpoint,key,{action:'status',service:id});
       const time = new Date(s.until).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-      const detail = s.mode === 'ready' ? 'Ready' : s.mode === 'paused' ? 'Paused · ' + Math.ceil(s.left/60000) + ' min left' : s.mode === 'active' ? 'Open until ' + time : 'Blocked until ' + time;
+      const detail = s.mode === 'stopped' ? 'Timer stopped' : s.mode === 'ready' ? 'Ready' : s.mode === 'paused' ? 'Paused · ' + Math.ceil(s.left/60000) + ' min left' : s.mode === 'active' ? 'Open until ' + time : 'Blocked until ' + time;
       const row = document.createElement('p');
       row.textContent = label + ' · ' + s.used + '/4 used · ' + detail;
+      const button = document.createElement('button');
+      const stopped = s.mode === 'stopped';
+      button.type = 'button';
+      button.textContent = stopped ? 'Start timer' : 'Stop timer';
+      button.setAttribute('aria-label', button.textContent + ' for ' + label);
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          await ScrollBreakWire.exchange(endpoint,key,{action:stopped ? 'start' : 'stop',service:id});
+          await status();
+        } catch (err) {
+          $('message').textContent = err.message;
+          button.disabled = false;
+        }
+      };
+      row.append(button);
       $('scores').append(row);
     }
     $('message').textContent = 'Connected to your shared limits.';

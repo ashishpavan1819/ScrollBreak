@@ -479,7 +479,8 @@ public class Guard extends AccessibilityService {
         Lease lease=cache.get(target);
         if (lease!=null && now<lease.until) {
             if (!lease.allowed) { block(root,pkg,lease.label); return; }
-            showTimer(lease.until);
+            if (lease.stopped) hideTimer();
+            else showTimer(lease.until);
             main.postDelayed(wake,lease.nextCheckDelay(now,renewAt));
             if (now<renewAt) return;
         } else {
@@ -495,9 +496,15 @@ public class Guard extends AccessibilityService {
             Lease next;
             try {
                 JSONObject r=Sync.request(this,service,"open",client,seq);
-                boolean active="active".equals(r.getString("mode"));
-                next=new Lease(start+Math.max(0,r.getLong("until")-r.getLong("now")),active,
-                    "daily-limit".equals(r.getString("mode"))?"All four sessions used today.":"Your 20-minute session is over.");
+                String mode = r.getString("mode");
+                if ("stopped".equals(mode)) {
+                    next = new Lease(SystemClock.elapsedRealtime()+5000,true,"",true);
+                } else {
+                    boolean active = "active".equals(mode);
+                    long duration = Math.max(0,r.getLong("until")-r.getLong("now"));
+                    next = new Lease(start+(active ? duration : Math.min(5000,duration)),active,
+                        "daily-limit".equals(mode) ? "All four sessions used today." : "Your 20-minute session is over.");
+                }
             } catch(Exception e) {
                 long failedAt=SystemClock.elapsedRealtime();
                 // A failed heartbeat does not revoke time already granted by the Worker.

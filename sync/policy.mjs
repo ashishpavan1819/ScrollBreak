@@ -82,7 +82,18 @@ export function usage(previous, legacy, now, action, client, seq, calendar = utc
   state.confirmed=state.confirmed.filter(([,end])=>end>=now-LEASE_MS);
 
   const last=state.clients[client];
-  const fresh=action!=='status' && seq>(last?.seq ?? -1);
+  const fresh=(action==='open' || action==='pause') && seq>(last?.seq ?? -1);
+  if (action === 'stop' && !state.stopped) {
+    let from = now;
+    for (const lease of Object.values(state.clients)) {
+      if (lease.until > now) from = Math.min(from, lease.seen);
+      lease.until = 0;
+    }
+    confirm(state, from, now);
+    state.stopped = true;
+  } else if (action === 'start') {
+    delete state.stopped;
+  }
   // A first open, status read, expired lease or missing sequence cannot prove
   // that a page stayed open. Only consecutive signals for the same visit can.
   if (fresh && client!=='legacy' && last && seq===last.seq+1 && last.until>=now && last.until>0) {
@@ -103,7 +114,7 @@ export function usage(previous, legacy, now, action, client, seq, calendar = utc
   if (fresh) {
     const current={seq,until:0,seen:now};
     state.clients[client]=current;
-    if (action==='open') {
+    if (action==='open' && !state.stopped) {
       delete state.clients.migration;
       if (!state.left && now>=blockedUntil) {
         state.used++;
@@ -117,6 +128,6 @@ export function usage(previous, legacy, now, action, client, seq, calendar = utc
   const mode=state.left ? (active ? 'active':'paused') :
     now<blockedUntil ? (dailyLimit ? 'daily-limit':'cooldown') : 'ready';
   const until = active ? now+state.left : now<blockedUntil && !state.left ? blockedUntil : 0;
-  return {state,result:{mode,used:state.used,remaining:LIMIT-state.used,left:state.left,
-    until, now}};
+  return {state,result:{mode:state.stopped ? 'stopped' : mode,used:state.used,remaining:LIMIT-state.used,left:state.left,
+    until:state.stopped ? 0 : until, now}};
 }

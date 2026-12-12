@@ -4,6 +4,8 @@ ScrollBreak gives YouTube and Instagram four 20-minute sessions each per day, wi
 
 You can exempt one signed-in YouTube Study account. Chrome and Safari identify the viewer locally. On Android the native YouTube app uses the account information it exposes through accessibility. Instagram has its own timer.
 
+For a longer video, choose **Stop timer** for YouTube or Instagram. Viewing that service is unlimited on paired devices until you choose **Start timer**. Stop saves the current session balance. Start resumes normal limits on the next active visit. Existing breaks keep their deadlines and daily resets still apply. Open the toolbar popup in Chrome or the native Safari extension, the [ScrollBreak setup page](https://www.youtube.com/account#scrollbreak-setup) in Safari Userscripts, or **Shared sessions** in the Android app. Deploy the updated Worker and update each client before using these controls.
+
 ## Set up sync
 
 Deploy one Worker per person who needs independent limits. Devices paired to the same Worker and key share their balances. You need a Cloudflare account with Workers and SQLite-backed Durable Objects available, and Node.js 22 or newer.

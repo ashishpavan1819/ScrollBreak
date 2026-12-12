@@ -11,7 +11,9 @@ export class Ledger extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (service TEXT PRIMARY KEY, day INTEGER, used INTEGER, end INTEGER)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS usage_sessions (service TEXT PRIMARY KEY, data TEXT NOT NULL)');
   }
-  update(service, open, client='legacy', seq, pause=false) {
+  update(service, action, client='legacy', seq, pause=false) {
+    // Accept the previous positional RPC format during a rolling Worker update.
+    if (typeof action === 'boolean') action = pause ? 'pause' : action ? 'open' : 'status';
     const now=Date.now();
     if (this.resetDate && new Date(this.calendar(now).day * 86_400_000).toISOString().slice(0,10)===this.resetDate) {
       const initial=JSON.stringify(usage(null,null,now,'status',undefined,undefined,this.calendar).state);
@@ -26,7 +28,7 @@ export class Ledger extends DurableObject {
     const legacy=row ? null : this.sql.exec('SELECT day,used,end FROM sessions WHERE service=?',service).toArray()[0];
     const previous=row ? JSON.parse(row.data) : null;
     const sequence=seq ?? ((previous?.clients?.legacy?.seq ?? 0)+1);
-    const {state,result}=usage(previous,legacy,now,pause?'pause':open?'open':'status',client,sequence,this.calendar);
+    const {state,result}=usage(previous,legacy,now,action,client,sequence,this.calendar);
     this.sql.exec('INSERT OR REPLACE INTO usage_sessions VALUES (?,?)',service,JSON.stringify(state));
     return result;
   }
@@ -56,12 +58,13 @@ export default {
     try { activity=await ScrollBreakWire.open(env.PAIR_KEY,'request',packet); }
     catch { return new Response(null,{status:401}); }
     const {action,service,client,seq,time}=activity || {};
-    if (!SERVICES.includes(service) || !['open','pause','status'].includes(action) ||
+    const tracking = action === 'open' || action === 'pause';
+    if (!SERVICES.includes(service) || !['open','pause','status','start','stop'].includes(action) ||
         !Number.isSafeInteger(time) || Math.abs(Date.now()-time)>120000 ||
-        (action!=='status' && (!/^[a-f0-9-]{36}$/i.test(client || '') || !Number.isSafeInteger(seq) || seq<1)))
+        (tracking && (!/^[a-f0-9-]{36}$/i.test(client || '') || !Number.isSafeInteger(seq) || seq<1)))
       return new Response(null,{status:400});
     const ledger=env.LEDGER.get(env.LEDGER.idFromName('personal'));
-    const result=await ledger.update(service,action==='open',client,seq,action==='pause');
+    const result=await ledger.update(service,action,client,seq);
     const reply=await ScrollBreakWire.seal(env.PAIR_KEY,'response',{ref:packet.slice(0,16),result});
     return new Response(reply,{headers:{'Cache-Control':'no-store','Content-Type':'text/plain'}});
   }

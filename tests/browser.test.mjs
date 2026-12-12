@@ -44,7 +44,7 @@ async function simulateContent({host='www.youtube.com',path='/watch',study='',vi
     viewerDigest:async()=>viewer,queueMicrotask});
   vm.runInContext(read('content.js'),box);
   await new Promise(setImmediate);
-  return {messages,timers,elements,handlers,async switchViewer(next) {
+  return {messages,timers,elements,handlers,setMode(next){mode=next;},async switchViewer(next) {
     handlers['yt-navigate-start'](); viewer=next; handlers['yt-navigate-finish']();
     await new Promise(setImmediate);
   },advance(ms){now+=ms;},async expire(){now+=1200000;await timers.find(t=>t.delay===1200000).fn();}};
@@ -63,6 +63,15 @@ test('active pages paint shared time remaining and exempt or blocked pages have 
     assert.ok(!state.elements.some(el=>el.textContent?.endsWith(' left')));
   }
 });
+test('stopped viewing leaves playback open and picks up Start on the next heartbeat', async()=>{
+  const live=await simulateContent({mode:'stopped'});
+  assert.deepEqual(live.messages.map(m=>m.type),['open']);
+  assert.ok(!live.elements.some(el=>el.isConnected));
+  live.setMode('active');
+  await live.timers.find(t=>t.delay===5000).fn();
+  assert.ok(live.elements.some(el=>el.textContent==='20:00 left' && el.isConnected));
+});
+
 test('study channel and account switcher leave the counter untouched', async()=>{
   for(const opts of [{study:'abc',viewer:'abc'},{study:'abc',viewer:'',mode:'cooldown'},{path:'/channel_switcher'},{path:'/account/'}]) {
     const {messages}=await simulateContent(opts);assert.deepEqual(messages,[]);
@@ -202,7 +211,47 @@ test('Safari account navigation displays setup before asking for a key and saves
   box.userscriptSync=async()=>({mode:'ready'});
   await fields['.check'].onclick({isTrusted:true});
   assert.match(fields.p.textContent,/Connected/);
+  fields.select={value:'instagram',options:[{text:'Instagram'}],selectedIndex:0};
+  const commands=[];
+  box.userscriptSync=async(_endpoint,_key,activity)=>{
+    commands.push([activity.action,activity.service]);
+    return {mode:activity.action==='stop' ? 'stopped' : 'ready'};
+  };
+  await fields['.stop'].onclick({isTrusted:false});
+  await fields['.stop'].onclick({isTrusted:true});
+  await fields['.start'].onclick({isTrusted:true});
+  assert.deepEqual(commands,[['stop','instagram'],['start','instagram']]);
   location.pathname='/shorts/video';
   events['yt-navigate-finish']();
   assert.equal(panel.isConnected,false);
+});
+
+test('toolbar timer controls switch between Stop and Start for the selected service',async()=>{
+  function element() {
+    return {children:[],setAttribute(){},append(node){this.children.push(node);},
+      replaceChildren(){this.children=[];}};
+  }
+  const fields={};
+  const get=id=>fields[id]??=element();
+  const commands=[];
+  const stopped=new Set();
+  const box=vm.createContext({
+    document:{getElementById:get,createElement:element,querySelector:get},
+    pairingStore:{load:async()=>({endpoint:'fixture',key:'fixture'})},
+    ScrollBreakWire:{async exchange(_endpoint,_key,{action,service}) {
+      if (action!=='status') commands.push([action,service]);
+      if (action==='stop') stopped.add(service);
+      if (action==='start') stopped.delete(service);
+      return {mode:stopped.has(service) ? 'stopped':'ready',used:0,until:0};
+    }}
+  });
+  vm.runInContext(read('settings.js'),box);
+  await new Promise(setImmediate);
+  const button=index=>fields.scores.children[index].children[0];
+  assert.equal(button(1).textContent,'Stop timer');
+  await button(1).onclick();
+  assert.equal(button(1).textContent,'Start timer');
+  assert.equal(button(0).textContent,'Stop timer');
+  await button(1).onclick();
+  assert.deepEqual(commands,[['stop','instagram'],['start','instagram']]);
 });

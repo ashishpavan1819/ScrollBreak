@@ -116,9 +116,8 @@
         pauseUsage();
         clearTimeout(expiry); deadline = 0; hideTimer(); cover?.remove(); return;
       }
-      if (deadline && Date.now() < nextRenewal) {
-        if (Date.now() >= deadline) await closeTarget();
-        else paintTimer();
+      if (deadline && Date.now() < deadline && Date.now() < nextRenewal) {
+        paintTimer();
         return;
       }
       if (document.hidden || !document.hasFocus() || Date.now() < retryAt) return;
@@ -136,6 +135,13 @@
         clearTimeout(expiry);
         paintTimer();
         expiry = setTimeout(tick, Math.max(0, deadline - Date.now()));
+      } else if (r?.mode === 'stopped') {
+        clearTimeout(expiry);
+        clearTimeout(heartbeat);
+        deadline = 0;
+        hideTimer();
+        cover?.remove();
+        heartbeat = setTimeout(tick,5000);
       } else if (r?.mode === 'cooldown' || r?.mode === 'daily-limit') {
         pauseUsage();
         await closeTarget(r.mode === 'daily-limit' ? 'All four sessions used today.' : 'Your one-hour break is still on.');

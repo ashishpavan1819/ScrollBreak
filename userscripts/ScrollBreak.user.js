@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name ScrollBreak
 // @description Shared YouTube and Instagram sessions
-// @version 1.12.3
+// @version 1.13.0
 // @match https://*.youtube.com/*
 // @match https://*.instagram.com/*
 // @noframes
@@ -183,6 +183,9 @@ function updateSetup() {
     </style><section aria-label="ScrollBreak setup"><strong>ScrollBreak setup</strong>
     <label>Worker address<input type="url" placeholder="https://…" autocomplete="off"></label>
     <button class="check" hidden>Check saved connection</button><button class="pair">Enter pairing key and connect</button><p role="status"></p>
+    <fieldset class="controls" hidden><legend>Shared timers</legend>
+      <select aria-label="Service"><option value="youtube">YouTube</option><option value="instagram">Instagram</option></select>
+      <button class="stop">Stop timer</button><button class="start">Start timer</button></fieldset>
     <button class="study">Exempt this signed-in account as Study</button></section>`;
   document.documentElement.append(setupPanel);
   const address=ui.querySelector('input'), pair=ui.querySelector('.pair'), status=ui.querySelector('p');
@@ -193,6 +196,7 @@ function updateSetup() {
     savedPairing=saved;
     if (!address.value) address.value=saved.endpoint;
     check.hidden=false;
+    ui.querySelector('.controls').hidden=false;
     pair.textContent='Change pairing key or Worker';
   }
   GM.getValue('pairing',null).then(saved=>{
@@ -231,6 +235,21 @@ function updateSetup() {
       status.textContent='Pairing failed. '+(err.message || 'Check Worker access and retry.');
     } finally {pair.disabled=false;}
   };
+  const controls = ui.querySelector('.controls');
+  for (const action of ['stop','start']) {
+    ui.querySelector('.'+action).onclick = async event => {
+      if (!event.isTrusted || !savedPairing || controls.disabled) return;
+      const selected = ui.querySelector('select');
+      const target = selected.value;
+      const name = selected.options[selected.selectedIndex].text;
+      controls.disabled = true;
+      try {
+        const result = await userscriptSync(savedPairing.endpoint,savedPairing.key,{service:target,action});
+        status.textContent = name + (result.mode === 'stopped' ? ' timer stopped.' : ' limits enabled.');
+      } catch (err) { status.textContent = err.message; }
+      finally { controls.disabled = false; }
+    };
+  }
   ui.querySelector('.study').onclick=async event=>{
     if (!event.isTrusted) return;
     const id=await viewerDigest(document.querySelectorAll('script:not([src])'));
@@ -401,9 +420,8 @@ const chrome = {
         pauseUsage();
         clearTimeout(expiry); deadline = 0; hideTimer(); cover?.remove(); return;
       }
-      if (deadline && Date.now() < nextRenewal) {
-        if (Date.now() >= deadline) await closeTarget();
-        else paintTimer();
+      if (deadline && Date.now() < deadline && Date.now() < nextRenewal) {
+        paintTimer();
         return;
       }
       if (document.hidden || !document.hasFocus() || Date.now() < retryAt) return;
@@ -421,6 +439,13 @@ const chrome = {
         clearTimeout(expiry);
         paintTimer();
         expiry = setTimeout(tick, Math.max(0, deadline - Date.now()));
+      } else if (r?.mode === 'stopped') {
+        clearTimeout(expiry);
+        clearTimeout(heartbeat);
+        deadline = 0;
+        hideTimer();
+        cover?.remove();
+        heartbeat = setTimeout(tick,5000);
       } else if (r?.mode === 'cooldown' || r?.mode === 'daily-limit') {
         pauseUsage();
         await closeTarget(r.mode === 'daily-limit' ? 'All four sessions used today.' : 'Your one-hour break is still on.');

@@ -174,3 +174,43 @@ test('both browser transports allow a slow Worker and distinguish rejected crede
   assert.ok(userscript.includes(readFileSync(new URL('../browser/wire.js',import.meta.url),'utf8')));
   assert.ok(userscript.includes('timeout:ScrollBreakWire.timeoutMs'));
 });
+
+test('Stop and Start share one service override across clients and preserve its balance', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const ctx = {storage:{sql:{exec(query,...args) {
+    const rows = db.prepare(query).all(...args);
+    return {toArray:() => rows};
+  }}}};
+  let ledger = new Ledger(ctx,{});
+  const env = {PAIR_KEY:testKey,LEDGER:{idFromName:id=>id,get:()=>ledger}};
+  let now = Date.UTC(2026,11,12,12);
+  t.mock.method(Date,'now',()=>now);
+  const signal = async (action,client,seq,service='youtube') => {
+    const response = await callWorker(env,{action,service,client,seq});
+    assert.equal(response.status,200);
+    return response.json();
+  };
+  const phone=crypto.randomUUID(), mac=crypto.randomUUID();
+  await signal('open',phone,1);
+  now+=4000;
+  const stopped=await signal('stop');
+  assert.equal(stopped.mode,'stopped');
+  assert.equal(stopped.left,1196000);
+  now+=1800000;
+  ledger=new Ledger(ctx,{});
+  for (const result of [await signal('open',mac,1),await signal('stop'),await signal('status')]) {
+    assert.deepEqual([result.mode,result.left,result.used,result.until],['stopped',stopped.left,1,0]);
+  }
+  assert.equal((await signal('open',mac,1,'instagram')).mode,'active');
+  assert.equal((await signal('start')).mode,'paused');
+  assert.equal((await signal('start')).used,1);
+  assert.equal((await signal('open',mac,2)).left,stopped.left);
+  now+=3000;
+  assert.equal((await signal('open',mac,3)).left,stopped.left-3000);
+  now+=86400000;
+  await signal('stop');
+  now+=86400000;
+  assert.equal((await signal('open',mac,4)).mode,'stopped');
+  assert.equal((await signal('start')).used,0);
+});

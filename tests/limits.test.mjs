@@ -144,3 +144,14 @@ test('local midnight follows daylight saving changes', async () => {
     assert.equal(calendar(end).day, calendar(end - 1).day + 1);
   }
 });
+
+test('turning limits off during a break allows viewing, then Start restores its original deadline',()=>{
+  const {state}=decide(null,start,true);
+  const end=start+WINDOW;
+  const step=(time,action)=>usage(state,null,time,action).result;
+  assert.equal(step(end,'status').mode,'cooldown');
+  assert.equal(step(end+100,'stop').mode,'stopped');
+  assert.equal(step(end+200,'start').until,end+REST);
+  step(end+300,'stop');
+  assert.equal(step(end+REST,'start').mode,'ready');
+});
