@@ -6,6 +6,8 @@ You can exempt one signed-in YouTube Study account. Chrome and Safari identify t
 
 For a longer video, choose **Stop timer** for YouTube or Instagram. Viewing that service is unlimited on paired devices until you choose **Start timer**. Stop saves the current session balance. Start resumes normal limits on the next active visit. Existing breaks keep their deadlines and daily resets still apply. Open the toolbar popup in Chrome or the native Safari extension, the [ScrollBreak setup page](https://www.youtube.com/account#scrollbreak-setup) in Safari Userscripts, or **Shared sessions** in the Android app. Deploy the updated Worker and update each client before using these controls.
 
+![ScrollBreak character roster](docs/assets/characters.png)
+
 ## Set up sync
 
 Deploy one Worker per person who needs independent limits. Devices paired to the same Worker and key share their balances. You need a Cloudflare account with Workers and SQLite-backed Durable Objects available, and Node.js 22 or newer.
@@ -56,7 +58,7 @@ Choose one of these installations per Safari profile.
 4. Open [ScrollBreak setup](https://www.youtube.com/account#scrollbreak-setup) while signed into your Study channel. Pair with your Worker if needed and approve access to its address if prompted. Click **Exempt this signed-in account as Study** and confirm. The panel displays **Study channel saved.**
 5. Quit Safari and reopen the same profile. On YouTube and Instagram, open the Userscripts toolbar menu and confirm ScrollBreak is still listed and enabled. During an active session the countdown should appear on Instagram and on a non-Study YouTube account. Switching to Study on YouTube should hide the countdown and pause YouTube usage.
 
-- **Native Safari web extension.** On macOS 14 or newer with the Apple command-line tools, run `security find-identity -v -p codesigning` to find your own Apple Development or Developer ID Application signing identity. Run `python3 tools/build_mac.py --sign FINGERPRINT`, substituting your identity’s fingerprint. Copy `build/safari/ScrollBreak.app` into Applications, open it once, and enable ScrollBreak under Safari’s extension settings and in each desired profile. Pair and mark Study using the toolbar as in Chrome. Without a signing identity, `python3 tools/build_mac.py` creates an ad hoc build for temporary development use.
+- **Native Safari web extension.** On macOS 14 or newer with the Apple command-line tools, run `security find-identity -v -p codesigning` to find your own Apple Development or Developer ID Application signing identity. Run `python3 tools/build_mac.py --sign FINGERPRINT`, substituting your identity’s fingerprint. Copy `build/safari/ScrollBreak.app` into Applications, open it once, and enable ScrollBreak under Safari’s extension settings and in each desired profile. Pair and mark Study using the toolbar as in Chrome. Without a signing identity, `python3 tools/build_mac.py` writes the temporary development build to `build/safari-dev/ScrollBreak.app`.
 
 ## Android phone
 

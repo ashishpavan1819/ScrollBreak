@@ -12,7 +12,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--sign", metavar="IDENTITY", help="Apple Development or Developer ID Application certificate name or SHA-1")
 args = parser.parse_args()
 identity = "-"
-output = root
+output = root / "build/safari-dev"
 if args.sign is not None:
     identities = subprocess.check_output(["security", "find-identity", "-v", "-p", "codesigning"], text=True)
     matches = [
